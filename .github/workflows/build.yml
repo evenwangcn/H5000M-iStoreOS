@@ -24,6 +24,8 @@ jobs:
         run: |
           ./scripts/feeds update -a
           ./scripts/feeds install -a
+          # Exclude unrelated self-dependent LuCI package before Kconfig scans feeds.
+          find package/feeds -type l -name luci-app-weechat -print -delete
           cat > .config <<'EOF'
           CONFIG_TARGET_mediatek=y
           CONFIG_TARGET_mediatek_filogic=y
