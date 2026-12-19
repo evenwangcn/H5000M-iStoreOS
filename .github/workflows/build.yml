@@ -31,6 +31,8 @@ jobs:
           CONFIG_TARGET_mediatek_filogic=y
           CONFIG_TARGET_mediatek_filogic_DEVICE_hiveton_h5000m=y
           CONFIG_TARGET_ROOTFS_SQUASHFS=y
+          CONFIG_PACKAGE_xz-utils=y
+          CONFIG_PACKAGE_tar=y
           CONFIG_PACKAGE_luci=y
           CONFIG_PACKAGE_luci-compat=y
           CONFIG_PACKAGE_luci-lua-runtime=y
@@ -53,10 +55,12 @@ jobs:
           CONFIG_PACKAGE_mt7987-2p5g-phy-firmware=y
           EOF
           make defconfig
+          echo CONFIG_PACKAGE_luci-app-store=y >> .config
+          make defconfig
           grep -Fx CONFIG_TARGET_mediatek_filogic_DEVICE_hiveton_h5000m=y .config
           grep -A16 'config PACKAGE_luci-app-store' tmp/.config-package.in || true
           grep -E 'CONFIG_PACKAGE_(luci=|luci-app-store|luci-app-quickstart|istoreos-files|luci-lib-taskd|kmod-mt799|uqmi|umbim)' .config
-          grep -Fx CONFIG_PACKAGE_luci-app-store=y .config || echo '::warning::Store not selected'
+          grep -Fx CONFIG_PACKAGE_luci-app-store=y .config
           ./scripts/feeds list -sf > feeds.txt
       - name: Download
         run: make download -j8 || make download -j1 V=s
