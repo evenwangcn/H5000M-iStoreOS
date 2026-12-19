@@ -54,32 +54,7 @@ jobs:
           EOF
           make defconfig
           grep -Fx CONFIG_TARGET_mediatek_filogic_DEVICE_hiveton_h5000m=y .config
-          grep -A16 'config PACKAGE_luci-app-store
-          ./scripts/feeds list -sf > feeds.txt
-      - name: Download
-        run: make download -j8 || make download -j1 V=s
-      - name: Compile
-        run: make -j$(nproc) || make -j1 V=s
-      - name: Verify and collect
-        run: |
-          mkdir out
-          cp .config out/build.config
-          cp feeds.txt out/
-          cd bin/targets/mediatek/filogic
-          image=$(ls *hiveton_h5000m*squashfs-sysupgrade.bin)
-          test -s "$image"
-          grep -F "$image" sha256sums | sha256sum -c -
-          $GITHUB_WORKSPACE/staging_dir/host/bin/fwtool -i metadata.json "$image"
-          grep -F 'hiveton,h5000m' metadata.json
-          cp "$image" metadata.json *.manifest "$GITHUB_WORKSPACE/out/"
-          cd "$GITHUB_WORKSPACE/out"
-          sha256sum *.bin > SHA256SUMS
-      - uses: actions/upload-artifact@v4
-        with:
-          name: H5000M-iStoreOS-25.12
-          path: out/
-          retention-days: 14
- tmp/.config-package.in || true
+          grep -A16 'config PACKAGE_luci-app-store' tmp/.config-package.in || true
           grep -E 'CONFIG_PACKAGE_(luci=|luci-app-store|luci-app-quickstart|istoreos-files|luci-lib-taskd|kmod-mt799|uqmi|umbim)' .config
           grep -Fx CONFIG_PACKAGE_luci-app-store=y .config || echo '::warning::Store not selected'
           ./scripts/feeds list -sf > feeds.txt
