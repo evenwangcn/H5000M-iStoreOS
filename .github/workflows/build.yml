@@ -15,6 +15,14 @@ jobs:
           repository: istoreos/istoreos
           ref: d981564d7e2fd77612a948f983dc4815c374f888
           persist-credentials: false
+      - name: Free space on disposable GitHub runner
+        run: |
+          test "${{ runner.environment }}" = github-hosted
+          df -h .
+          sudo rm -rf -- /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift /usr/local/share/chromium
+          sudo apt-get clean
+          df -h .
+          test "$(df -Pk . | awk 'NR==2 {print $4}')" -ge 31457280
       - name: Dependencies
         run: |
           sudo apt-get update -qq
@@ -30,6 +38,7 @@ jobs:
           CONFIG_TARGET_mediatek=y
           CONFIG_TARGET_mediatek_filogic=y
           CONFIG_TARGET_mediatek_filogic_DEVICE_hiveton_h5000m=y
+          CONFIG_AUTOREMOVE=y
           CONFIG_TARGET_ROOTFS_SQUASHFS=y
           CONFIG_PACKAGE_xz-utils=y
           CONFIG_PACKAGE_tar=y
@@ -65,7 +74,10 @@ jobs:
       - name: Download
         run: make download -j8 || make download -j1 V=s
       - name: Compile
-        run: make -j$(nproc) || make -j1 V=s
+        run: |
+          df -h .
+          make -j$(nproc) || { df -h .; make -j1 V=s; }
+          df -h .
       - name: Verify and collect
         run: |
           mkdir out
