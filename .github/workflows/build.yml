@@ -44,15 +44,8 @@ jobs:
           fetch_source nas linkease/nas-packages f27dbe6f937200b95fc628b2d32d933558b5a02d
           fetch_source ui linkease/nas-packages-luci 89934aa92a0da9231a654cae00f34ae2441d9e61
           fetch_source modem FUjr/QModem cf4185da37e4b4c55d91508b359baaccb0ed8a86
-          fetch_source pass Openwrt-Passwall/openwrt-passwall 14260baa9c4bc035d7d625ff870a967ca5a2cc09
-          fetch_source deps Openwrt-Passwall/openwrt-passwall-packages bebbcc24c9d6b2736763d0b35f478ca294d4d52c
-          fetch_source dns sbwml/luci-app-mosdns a8a6caffe04167dbb17407a63463eb4ce7243873
-          cp -a "$RUNNER_TEMP"/{nas/network/services/quickstart,ui/luci/luci-app-{quickstart,istorerouter},modem,pass/luci-app-passwall,dns/{geo2txt,mosdns,luci-app-mosdns}} package/h5000/
-          for pkg in chinadns-ng dns2socks microsocks tcping xray-core; do
-            find package/feeds -type l -name "$pkg" -delete
-            cp -a "$RUNNER_TEMP/deps/$pkg" package/h5000/
-          done
-          printf '%s\n' istoreos-files luci-mod-admin-full luci-theme-argon luci-app-quickstart quickstart luci-app-istorerouter luci-app-store qmodem luci-app-qmodem-next luci-app-qmodem-monitor kmod-mt7996e kmod-mt7992-23-firmware mt7987-2p5g-phy-firmware kmod-hwmon-pwmfan luci-app-passwall xray-core mosdns luci-app-mosdns mwan3 luci-app-mwan3 kmod-wireguard wireguard-tools luci-proto-wireguard rpcd-mod-wireguard dnsmasq-full ip-full uqmi umbim > required.txt
+          cp -a "$RUNNER_TEMP"/{nas/network/services/quickstart,ui/luci/luci-app-{quickstart,istorerouter},modem} package/h5000/
+          printf '%s\n' istoreos-files luci-mod-admin-full luci-theme-argon luci-app-quickstart quickstart luci-app-istorerouter luci-app-store qmodem luci-app-qmodem-next luci-app-qmodem-monitor kmod-mt7996e kmod-mt7992-23-firmware mt7987-2p5g-phy-firmware kmod-hwmon-pwmfan mwan3 luci-app-mwan3 kmod-wireguard wireguard-tools luci-proto-wireguard rpcd-mod-wireguard ip-full uqmi umbim > required.txt
           cat > .config <<'EOF'
           CONFIG_TARGET_mediatek=y
           CONFIG_TARGET_mediatek_filogic=y
@@ -69,23 +62,8 @@ jobs:
           CONFIG_PACKAGE_taskd=y
           CONFIG_LUCI_LANG_zh_Hans=y
           CONFIG_PACKAGE_luci-app-store=y
-          # CONFIG_PACKAGE_dnsmasq is not set
           # CONFIG_PACKAGE_ip-tiny is not set
           CONFIG_PACKAGE_qmodem_INCLUDE_generic-qmi-wwan=y
-          CONFIG_PACKAGE_luci-app-passwall_Nftables_Transparent_Proxy=y
-          CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Xray=y
-          CONFIG_PACKAGE_luci-app-passwall_INCLUDE_V2ray_Geodata=y
-          CONFIG_PACKAGE_DNSMASQ_FULL_NFTSET=y
-          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_SingBox is not set
-          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_SmartDNS is not set
-          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Geoview is not set
-          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Haproxy is not set
-          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Hysteria is not set
-          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_NaiveProxy is not set
-          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Shadowsocks_Rust_Client is not set
-          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Shadowsocks_Rust_Server is not set
-          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_V2ray_Plugin is not set
-          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Xray_Plugin is not set
           CONFIG_PACKAGE_luci-proto-qmi=y
           CONFIG_PACKAGE_luci-proto-mbim=y
           CONFIG_PACKAGE_uqmi=y
@@ -134,6 +112,7 @@ jobs:
           cd "$GITHUB_WORKSPACE/out"
           awk '{print $1}' *.manifest > installed.txt
           while read -r pkg; do grep -Fx "$pkg" installed.txt || { echo "Missing from firmware: $pkg"; exit 1; }; done < required.txt
+          if grep -Ex '(luci-app-)?(passwall2?|mosdns)|xray-core' installed.txt; then exit 1; fi
           sha256sum *.bin > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
