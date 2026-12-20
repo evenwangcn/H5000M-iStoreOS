@@ -34,6 +34,25 @@ jobs:
           ./scripts/feeds install -a
           # Exclude unrelated self-dependent LuCI package before Kconfig scans feeds.
           find package/feeds -type l -name luci-app-weechat -print -delete
+          mkdir -p package/h5000
+          fetch_source() {
+            git init -q "$RUNNER_TEMP/$1"
+            git -C "$RUNNER_TEMP/$1" fetch --depth 1 https://github.com/"$2".git "$3"
+            git -C "$RUNNER_TEMP/$1" checkout -q --detach FETCH_HEAD
+            echo "$2 $3" >> extra-versions.txt
+          }
+          fetch_source nas linkease/nas-packages f27dbe6f937200b95fc628b2d32d933558b5a02d
+          fetch_source ui linkease/nas-packages-luci 89934aa92a0da9231a654cae00f34ae2441d9e61
+          fetch_source modem FUjr/QModem cf4185da37e4b4c55d91508b359baaccb0ed8a86
+          fetch_source pass Openwrt-Passwall/openwrt-passwall 14260baa9c4bc035d7d625ff870a967ca5a2cc09
+          fetch_source deps Openwrt-Passwall/openwrt-passwall-packages bebbcc24c9d6b2736763d0b35f478ca294d4d52c
+          fetch_source dns sbwml/luci-app-mosdns a8a6caffe04167dbb17407a63463eb4ce7243873
+          cp -a "$RUNNER_TEMP"/{nas/network/services/quickstart,ui/luci/luci-app-{quickstart,istorerouter},modem,pass/luci-app-passwall,dns/{geo2txt,mosdns,luci-app-mosdns}} package/h5000/
+          for pkg in chinadns-ng dns2socks microsocks tcping xray-core; do
+            find package/feeds -type l -name "$pkg" -delete
+            cp -a "$RUNNER_TEMP/deps/$pkg" package/h5000/
+          done
+          printf '%s\n' istoreos-files luci-mod-admin-full luci-theme-argon luci-app-quickstart quickstart luci-app-istorerouter luci-app-store qmodem luci-app-qmodem-next luci-app-qmodem-monitor kmod-mt7996e kmod-mt7992-23-firmware mt7987-2p5g-phy-firmware kmod-hwmon-pwmfan luci-app-passwall xray-core mosdns luci-app-mosdns mwan3 luci-app-mwan3 kmod-wireguard wireguard-tools luci-proto-wireguard rpcd-mod-wireguard dnsmasq-full ip-full uqmi umbim > required.txt
           cat > .config <<'EOF'
           CONFIG_TARGET_mediatek=y
           CONFIG_TARGET_mediatek_filogic=y
@@ -50,7 +69,23 @@ jobs:
           CONFIG_PACKAGE_taskd=y
           CONFIG_LUCI_LANG_zh_Hans=y
           CONFIG_PACKAGE_luci-app-store=y
-          CONFIG_PACKAGE_luci-app-quickstart=y
+          # CONFIG_PACKAGE_dnsmasq is not set
+          # CONFIG_PACKAGE_ip-tiny is not set
+          CONFIG_PACKAGE_qmodem_INCLUDE_generic-qmi-wwan=y
+          CONFIG_PACKAGE_luci-app-passwall_Nftables_Transparent_Proxy=y
+          CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Xray=y
+          CONFIG_PACKAGE_luci-app-passwall_INCLUDE_V2ray_Geodata=y
+          CONFIG_PACKAGE_DNSMASQ_FULL_NFTSET=y
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_SingBox is not set
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_SmartDNS is not set
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Geoview is not set
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Haproxy is not set
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Hysteria is not set
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_NaiveProxy is not set
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Shadowsocks_Rust_Client is not set
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Shadowsocks_Rust_Server is not set
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_V2ray_Plugin is not set
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Xray_Plugin is not set
           CONFIG_PACKAGE_luci-proto-qmi=y
           CONFIG_PACKAGE_luci-proto-mbim=y
           CONFIG_PACKAGE_uqmi=y
@@ -63,13 +98,19 @@ jobs:
           CONFIG_PACKAGE_kmod-hwmon-pwmfan=y
           CONFIG_PACKAGE_mt7987-2p5g-phy-firmware=y
           EOF
+          while read -r pkg; do grep -qxF "CONFIG_PACKAGE_$pkg=y" .config || echo "CONFIG_PACKAGE_$pkg=y" >> .config; done < required.txt
           make defconfig
-          echo CONFIG_PACKAGE_luci-app-store=y >> .config
+          while read -r pkg; do grep -qxF "CONFIG_PACKAGE_$pkg=y" .config || echo "CONFIG_PACKAGE_$pkg=y" >> .config; done < required.txt
           make defconfig
           grep -Fx CONFIG_TARGET_mediatek_filogic_DEVICE_hiveton_h5000m=y .config
           grep -A16 'config PACKAGE_luci-app-store' tmp/.config-package.in || true
           grep -E 'CONFIG_PACKAGE_(luci=|luci-app-store|luci-app-quickstart|istoreos-files|luci-lib-taskd|kmod-mt799|uqmi|umbim)' .config
           grep -Fx CONFIG_PACKAGE_luci-app-store=y .config
+          missing=0
+          while read -r pkg; do
+            grep -Fx "CONFIG_PACKAGE_$pkg=y" .config || { echo "::error::Missing $pkg"; grep -A15 -F "config PACKAGE_$pkg" tmp/.config-package.in | head -16 || true; missing=1; }
+          done < required.txt
+          test "$missing" = 0
           ./scripts/feeds list -sf > feeds.txt
       - name: Download
         run: make download -j8 || make download -j1 V=s
@@ -82,7 +123,7 @@ jobs:
         run: |
           mkdir out
           cp .config out/build.config
-          cp feeds.txt out/
+          cp feeds.txt extra-versions.txt required.txt out/
           cd bin/targets/mediatek/filogic
           image=$(ls *hiveton_h5000m*squashfs-sysupgrade.bin)
           test -s "$image"
@@ -91,9 +132,11 @@ jobs:
           grep -F 'hiveton,h5000m' metadata.json
           cp "$image" metadata.json *.manifest "$GITHUB_WORKSPACE/out/"
           cd "$GITHUB_WORKSPACE/out"
+          awk '{print $1}' *.manifest > installed.txt
+          while read -r pkg; do grep -Fx "$pkg" installed.txt || { echo "Missing from firmware: $pkg"; exit 1; }; done < required.txt
           sha256sum *.bin > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: H5000M-iStoreOS-25.12
+          name: H5000M-iStoreOS-25.12-Full
           path: out/
           retention-days: 14
